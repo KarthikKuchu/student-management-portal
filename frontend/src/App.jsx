@@ -1,29 +1,73 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import "./App.css";
 
+const API_URL = "http://localhost:5000/api/students";
+
 function App() {
-  // Form states
+  // ---------------- FORM STATES ----------------
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [age, setAge] = useState("");
   const [course, setCourse] = useState("");
 
-  // Application states
+  // ---------------- STUDENT STATES ----------------
   const [students, setStudents] = useState([]);
   const [editId, setEditId] = useState(null);
+
+  // ---------------- FILTER STATES ----------------
   const [search, setSearch] = useState("");
+  const [courseFilter, setCourseFilter] = useState("");
+  const [minAge, setMinAge] = useState("");
+  const [maxAge, setMaxAge] = useState("");
+
+  // ---------------- SORT STATES ----------------
+  const [sortBy, setSortBy] = useState("name");
+  const [order, setOrder] = useState("asc");
+
+  // ---------------- PAGINATION STATES ----------------
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(5);
+  const [totalStudents, setTotalStudents] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
+  // ---------------- APPLICATION STATES ----------------
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch all students
-  const getStudents = async () => {
+  // ---------------- FETCH ADVANCED STUDENTS ----------------
+  const getStudents = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
+      // Create query parameters
+      const params = new URLSearchParams();
+
+      if (search.trim()) {
+        params.append("search", search.trim());
+      }
+
+      if (courseFilter.trim()) {
+        params.append("course", courseFilter.trim());
+      }
+
+      if (minAge !== "") {
+        params.append("minAge", minAge);
+      }
+
+      if (maxAge !== "") {
+        params.append("maxAge", maxAge);
+      }
+
+      params.append("sortBy", sortBy);
+      params.append("order", order);
+      params.append("page", page);
+      params.append("limit", limit);
+
+      // Call advanced API
       const response = await fetch(
-        "http://localhost:5000/api/students"
+        `${API_URL}/advanced?${params.toString()}`
       );
 
       const data = await response.json();
@@ -32,21 +76,45 @@ function App() {
         throw new Error(data.message || "Failed to fetch students");
       }
 
+      // Update student records and pagination
       setStudents(data.students || []);
+      setTotalStudents(data.totalStudents || 0);
+      setTotalPages(data.totalPages || 0);
 
     } catch (error) {
       setError(error.message);
+      setStudents([]);
+      setTotalStudents(0);
+      setTotalPages(0);
     } finally {
       setLoading(false);
     }
-  };
+  }, [
+    search,
+    courseFilter,
+    minAge,
+    maxAge,
+    sortBy,
+    order,
+    page,
+    limit
+  ]);
 
-  // Load students when page opens
+  // Fetch whenever a filter, sorting option, or page changes
   useEffect(() => {
     getStudents();
-  }, []);
+  }, [getStudents]);
 
-  // Add or update student
+  // ---------------- RESET FORM ----------------
+  const resetForm = () => {
+    setName("");
+    setEmail("");
+    setAge("");
+    setCourse("");
+    setEditId(null);
+  };
+
+  // ---------------- ADD OR UPDATE STUDENT ----------------
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -60,8 +128,8 @@ function App() {
     try {
       const response = await fetch(
         editId
-          ? `http://localhost:5000/api/students/${editId}`
-          : "http://localhost:5000/api/students",
+          ? `${API_URL}/${editId}`
+          : API_URL,
         {
           method: editId ? "PUT" : "POST",
           headers: {
@@ -84,6 +152,11 @@ function App() {
       );
 
       resetForm();
+
+      // Return to first page to make the new or updated record easier to find
+      setPage(1);
+
+      // Fetch updated records
       await getStudents();
 
     } catch (error) {
@@ -91,16 +164,7 @@ function App() {
     }
   };
 
-  // Reset form
-  const resetForm = () => {
-    setName("");
-    setEmail("");
-    setAge("");
-    setCourse("");
-    setEditId(null);
-  };
-
-  // Load student details for editing
+  // ---------------- EDIT STUDENT ----------------
   const editStudent = (student) => {
     setEditId(student._id);
     setName(student.name);
@@ -114,7 +178,7 @@ function App() {
     });
   };
 
-  // Delete student
+  // ---------------- DELETE STUDENT ----------------
   const deleteStudent = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this student?"
@@ -124,7 +188,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/students/${id}`,
+        `${API_URL}/${id}`,
         {
           method: "DELETE"
         }
@@ -142,49 +206,88 @@ function App() {
         resetForm();
       }
 
-      await getStudents();
+      // If the last record on a page is deleted,
+      // move to the previous page when possible.
+      if (students.length === 1 && page > 1) {
+        setPage((previousPage) => previousPage - 1);
+      } else {
+        await getStudents();
+      }
 
     } catch (error) {
       alert(error.message);
     }
   };
 
-  // Search students
-  const filteredStudents = students.filter((student) => {
-    const searchValue = search.toLowerCase();
+  // ---------------- FILTER CHANGE HANDLERS ----------------
+  const handleSearchChange = (e) => {
+    setSearch(e.target.value);
+    setPage(1);
+  };
 
-    return (
-      student.name.toLowerCase().includes(searchValue) ||
-      student.email.toLowerCase().includes(searchValue) ||
-      student.course.toLowerCase().includes(searchValue)
-    );
-  });
+  const handleCourseFilterChange = (e) => {
+    setCourseFilter(e.target.value);
+    setPage(1);
+  };
 
-  // Dashboard statistics
-  const totalStudents = students.length;
+  const handleMinAgeChange = (e) => {
+    setMinAge(e.target.value);
+    setPage(1);
+  };
 
+  const handleMaxAgeChange = (e) => {
+    setMaxAge(e.target.value);
+    setPage(1);
+  };
+
+  // ---------------- CLEAR FILTERS ----------------
+  const clearFilters = () => {
+    setSearch("");
+    setCourseFilter("");
+    setMinAge("");
+    setMaxAge("");
+    setSortBy("name");
+    setOrder("asc");
+    setPage(1);
+  };
+
+  // ---------------- DASHBOARD STATISTICS ----------------
   const totalCourses = new Set(
-    students.map((student) => student.course.toLowerCase())
+    students.map((student) => student.course?.toLowerCase())
   ).size;
 
   const averageAge =
-    totalStudents > 0
+    students.length > 0
       ? Math.round(
           students.reduce(
             (total, student) => total + Number(student.age),
             0
-          ) / totalStudents
+          ) / students.length
         )
       : 0;
+
+  // ---------------- PAGINATION HANDLERS ----------------
+  const goToPreviousPage = () => {
+    if (page > 1) {
+      setPage((previousPage) => previousPage - 1);
+    }
+  };
+
+  const goToNextPage = () => {
+    if (page < totalPages) {
+      setPage((previousPage) => previousPage + 1);
+    }
+  };
 
   return (
     <div className="app-layout">
 
-      {/* Sidebar */}
+      {/* SIDEBAR */}
       <aside className="sidebar">
 
         <div className="brand">
           <div className="brand-icon">S</div>
+
           <div>
             <h2>StudentHub</h2>
             <span>Management Portal</span>
@@ -209,6 +312,7 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="admin-avatar">A</div>
+
           <div>
             <strong>Administrator</strong>
             <span>Admin Account</span>
@@ -217,10 +321,10 @@ function App() {
 
       </aside>
 
-      {/* Main content */}
+      {/* MAIN CONTENT */}
       <main className="main-content">
 
-        {/* Top navigation */}
+        {/* TOPBAR */}
         <header className="topbar">
           <div>
             <p className="breadcrumb">Pages / Dashboard</p>
@@ -232,23 +336,28 @@ function App() {
               <span className="status-dot"></span>
               System Online
             </div>
+
             <div className="profile-circle">A</div>
           </div>
         </header>
 
-        {/* Dashboard */}
+        {/* DASHBOARD */}
         <section id="dashboard" className="dashboard-section">
 
+          {/* WELCOME */}
           <div className="welcome-section">
             <div>
               <h2>Welcome back, Admin! 👋</h2>
-              <p>Here's what's happening in your student portal today.</p>
+              <p>
+                Here's what's happening in your student portal today.
+              </p>
             </div>
 
             <button
               className="primary-button"
               onClick={() => {
                 resetForm();
+
                 document.getElementById("add-student").scrollIntoView({
                   behavior: "smooth"
                 });
@@ -258,45 +367,56 @@ function App() {
             </button>
           </div>
 
-          {/* Statistics cards */}
+          {/* STATISTICS */}
           <div className="stats-grid">
 
             <div className="stat-card">
               <div className="stat-icon blue">♙</div>
               <p>Total Students</p>
               <h2>{totalStudents}</h2>
-              <span className="stat-description">Registered students</span>
+              <span className="stat-description">
+                Matching student records
+              </span>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon purple">▤</div>
-              <p>Total Courses</p>
+              <p>Courses on Current Page</p>
               <h2>{totalCourses}</h2>
-              <span className="stat-description">Available courses</span>
+              <span className="stat-description">
+                Unique courses on this page
+              </span>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon green">✓</div>
               <p>Average Age</p>
               <h2>{averageAge}</h2>
-              <span className="stat-description">Years</span>
+              <span className="stat-description">
+                Current page only · Years
+              </span>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon orange">◷</div>
-              <p>Records</p>
-              <h2>{totalStudents}</h2>
-              <span className="stat-description">Total records stored</span>
+              <p>Total Pages</p>
+              <h2>{totalPages}</h2>
+              <span className="stat-description">
+                Based on selected page size
+              </span>
             </div>
 
           </div>
 
-          {/* Add / Edit student form */}
+          {/* ADD / EDIT STUDENT FORM */}
           <section id="add-student" className="content-card">
 
             <div className="section-heading">
               <div>
-                <h2>{editId ? "Update Student" : "Add New Student"}</h2>
+                <h2>
+                  {editId ? "Update Student" : "Add New Student"}
+                </h2>
+
                 <p>
                   {editId
                     ? "Modify the selected student's information."
@@ -305,7 +425,10 @@ function App() {
               </div>
 
               {editId && (
-                <button className="cancel-button" onClick={resetForm}>
+                <button
+                  className="cancel-button"
+                  onClick={resetForm}
+                >
                   Cancel Editing
                 </button>
               )}
@@ -317,6 +440,7 @@ function App() {
 
                 <div className="form-group">
                   <label>Student Name</label>
+
                   <input
                     type="text"
                     placeholder="Enter student name"
@@ -329,6 +453,7 @@ function App() {
 
                 <div className="form-group">
                   <label>Email Address</label>
+
                   <input
                     type="email"
                     placeholder="Enter email address"
@@ -340,6 +465,7 @@ function App() {
 
                 <div className="form-group">
                   <label>Age</label>
+
                   <input
                     type="number"
                     placeholder="Enter age"
@@ -353,6 +479,7 @@ function App() {
 
                 <div className="form-group">
                   <label>Course</label>
+
                   <input
                     type="text"
                     placeholder="Enter course name"
@@ -365,45 +492,146 @@ function App() {
               </div>
 
               <div className="form-actions">
-                <button type="button" className="secondary-button" onClick={resetForm}>
+
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={resetForm}
+                >
                   Clear Form
                 </button>
 
-                <button type="submit" className="primary-button">
+                <button
+                  type="submit"
+                  className="primary-button"
+                >
                   {editId ? "Update Student" : "+ Add Student"}
                 </button>
+
               </div>
 
             </form>
           </section>
 
-          {/* Student table */}
+          {/* STUDENT RECORDS */}
           <section id="students" className="content-card">
 
             <div className="section-heading student-heading">
               <div>
                 <h2>Student Records</h2>
-                <p>Manage and view all registered students.</p>
-              </div>
-
-              <div className="search-box">
-                <span>⌕</span>
-                <input
-                  type="text"
-                  placeholder="Search students..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                <p>
+                  Search, filter, sort, and manage student records.
+                </p>
               </div>
             </div>
 
+            {/* ADVANCED FILTERS */}
+            <div className="advanced-filters">
+
+              <div className="filter-group search-filter">
+                <label>Search Students</label>
+
+                <input
+                  type="text"
+                  placeholder="Search name, email, or course..."
+                  value={search}
+                  onChange={handleSearchChange}
+                />
+              </div>
+
+              <div className="filter-group">
+                <label>Course</label>
+
+                <input
+                  type="text"
+                  placeholder="Filter by course"
+                  value={courseFilter}
+                  onChange={handleCourseFilterChange}
+                />
+              </div>
+
+              <div className="filter-group">
+                <label>Minimum Age</label>
+
+                <input
+                  type="number"
+                  placeholder="Min age"
+                  min="1"
+                  max="100"
+                  value={minAge}
+                  onChange={handleMinAgeChange}
+                />
+              </div>
+
+              <div className="filter-group">
+                <label>Maximum Age</label>
+
+                <input
+                  type="number"
+                  placeholder="Max age"
+                  min="1"
+                  max="100"
+                  value={maxAge}
+                  onChange={handleMaxAgeChange}
+                />
+              </div>
+
+              <div className="filter-group">
+                <label>Sort By</label>
+
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="name">Name</option>
+                  <option value="email">Email</option>
+                  <option value="age">Age</option>
+                  <option value="course">Course</option>
+                </select>
+              </div>
+
+              <div className="filter-group">
+                <label>Sort Order</label>
+
+                <select
+                  value={order}
+                  onChange={(e) => {
+                    setOrder(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="asc">Ascending</option>
+                  <option value="desc">Descending</option>
+                </select>
+              </div>
+
+              <div className="filter-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={clearFilters}
+                >
+                  Clear Filters
+                </button>
+              </div>
+
+            </div>
+
+            {/* ERROR MESSAGE */}
             {error && (
               <div className="error-message">
                 {error}
-                <button onClick={getStudents}>Retry</button>
+
+                <button onClick={getStudents}>
+                  Retry
+                </button>
               </div>
             )}
 
+            {/* TABLE */}
             <div className="table-container">
 
               <table>
@@ -425,23 +653,22 @@ function App() {
                         Loading students...
                       </td>
                     </tr>
-                  ) : filteredStudents.length === 0 ? (
+                  ) : students.length === 0 ? (
                     <tr>
                       <td colSpan="5" className="empty-message">
                         No students found.
                       </td>
                     </tr>
                   ) : (
-
-                    filteredStudents.map((student) => (
-
+                    students.map((student) => (
                       <tr key={student._id}>
 
                         <td>
                           <div className="student-info">
                             <div className="student-avatar">
-                              {student.name.charAt(0).toUpperCase()}
+                              {student.name?.charAt(0).toUpperCase()}
                             </div>
+
                             <strong>{student.name}</strong>
                           </div>
                         </td>
@@ -458,6 +685,7 @@ function App() {
 
                         <td>
                           <div className="action-buttons">
+
                             <button
                               className="edit-button"
                               onClick={() => editStudent(student)}
@@ -471,13 +699,12 @@ function App() {
                             >
                               Delete
                             </button>
+
                           </div>
                         </td>
 
                       </tr>
-
                     ))
-
                   )}
 
                 </tbody>
@@ -485,14 +712,61 @@ function App() {
 
             </div>
 
-            <div className="table-footer">
-              Showing {filteredStudents.length} of {totalStudents} students
+            {/* PAGINATION */}
+            <div className="pagination-section">
+
+              <div className="table-footer">
+                Showing {students.length} of {totalStudents} matching students
+              </div>
+
+              <div className="pagination-controls">
+
+                <div className="page-size-control">
+                  <label>Rows per page:</label>
+
+                  <select
+                    value={limit}
+                    onChange={(e) => {
+                      setLimit(Number(e.target.value));
+                      setPage(1);
+                    }}
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                </div>
+
+                <span className="page-information">
+                  Page {totalPages === 0 ? 0 : page} of {totalPages}
+                </span>
+
+                <button
+                  className="pagination-button"
+                  onClick={goToPreviousPage}
+                  disabled={page <= 1 || loading}
+                >
+                  Previous
+                </button>
+
+                <button
+                  className="pagination-button"
+                  onClick={goToNextPage}
+                  disabled={page >= totalPages || loading}
+                >
+                  Next
+                </button>
+
+              </div>
+
             </div>
 
           </section>
 
         </section>
 
+        {/* FOOTER */}
         <footer className="footer">
           © 2026 StudentHub. Student Management Portal.
         </footer>

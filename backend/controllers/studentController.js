@@ -219,7 +219,94 @@ const getStudentsWithPagination = async (req, res) => {
         });
     }
 };
+// Advanced student management
+const getAdvancedStudents = async (req, res) => {
+    try {
+
+        // Step 1: Get query parameters
+        const {
+            search,
+            course,
+            minAge,
+            maxAge,
+            sortBy,
+            order,
+            page = 1,
+            limit = 5
+        } = req.query;
+        // Step 2: Create an empty filter object
+        const filter = {};
+        // Step 3: Search by name, email or course
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: "i" } },
+                { email: { $regex: search, $options: "i" } },
+                { course: { $regex: search, $options: "i" } }
+            ];
+        }
+        // Step 4: Filter by course
+        if (course) {
+            filter.course = {
+                $regex: course,
+                $options: "i"
+            };
+        }
+        // Step 5: Filter by age
+        if (minAge || maxAge) {
+            filter.age = {};
+
+            if (minAge) {
+                filter.age.$gte = Number(minAge);
+            }
+
+            if (maxAge) {
+                filter.age.$lte = Number(maxAge);
+            }
+        }
+        // Step 6: Sort students
+        const allowedSortFields = ["name", "email", "age", "course"];
+
+        const selectedSortField = allowedSortFields.includes(sortBy)
+            ? sortBy
+            : "name";
+
+        const sortOrder = order === "desc" ? -1 : 1;
+
+        const sortOptions = {
+            [selectedSortField]: sortOrder
+        };
+        // Step 7: Pagination
+        const pageNumber = Math.max(1, Number(page) || 1);
+
+        const pageSize = Math.min(100, Math.max(1, Number(limit) || 5));
+
+        const skip = (pageNumber - 1) * pageSize;
+        // Step 8: Fetch students
+        const students = await Student.find(filter)
+            .sort(sortOptions)
+            .skip(skip)
+            .limit(pageSize);
+        // Step 9: Count matching students
+        const totalStudents = await Student.countDocuments(filter);
+
+        const totalPages = Math.ceil(totalStudents / pageSize);    
+        // Step 10: Send response
+        res.status(200).json({
+            message: "Students fetched successfully",
+            currentPage: pageNumber,
+            totalStudents,
+            totalPages,
+            pageSize,
+            students
+        });
+    } catch (error) {
+        res.status(500).json({
+            message: "Error fetching students",
+            error: error.message
+        });
+    }
+};
 module.exports = { createStudent,getAllStudents,getStudentById,updateStudent
 ,deleteStudent,searchStudents,filterStudents,
-getStudentsWithPagination
+getStudentsWithPagination,getAdvancedStudents
 };

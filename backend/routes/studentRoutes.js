@@ -10,7 +10,8 @@ const {
     deleteStudent,
     searchStudents,
     filterStudents,
-    getStudentsWithPagination 
+    getStudentsWithPagination,
+    getAdvancedStudents 
 } = require("../controllers/studentController");
 
 // POST - Create student
@@ -24,6 +25,7 @@ router.get("/search", searchStudents);
 router.get("/filter", filterStudents);
 // GET - Paginated students
 router.get("/paginate", getStudentsWithPagination);
+router.get("/advanced", getAdvancedStudents);
 // get - by id
 router.get("/:id", getStudentById);
 // PUT - Update student
